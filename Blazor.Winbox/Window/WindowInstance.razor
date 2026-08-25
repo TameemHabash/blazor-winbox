@@ -1,5 +1,6 @@
-﻿@namespace BlazorWinbox
-<CascadingValue TValue="WindowInstance" Value="this">
-    @Content
-</CascadingValue>
-
+@namespace BlazorWinbox
+<div @ref="_hostElement" class="blazor-winbox-content" style="width:100%; height:100%;">
+    <CascadingValue TValue="WindowInstance" Value="this" IsFixed="true">
+        @Content
+    </CascadingValue>
+</div>

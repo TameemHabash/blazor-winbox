@@ -1,73 +1,76 @@
-﻿<Window>
-    <div>
-        <button @onclick="@Minimize" class="btn btn-primary m-2">Minimize</button>
-        <button @onclick="@Maximize" class="btn btn-danger m-2">Maximize (Toggle)</button>
-        <button @onclick="@Fullscreen" class="btn btn-info m-2">Fullscreen (Toggle)</button>
-        <button @onclick="@Restore" class="btn btn-dark m-2">Restore</button>
-        <button @onclick="@Resize" class="btn btn-light m-2">Resize (50%, 50%)</button>
-        <button @onclick="@SetTitle" class="btn btn-secondary m-2">Set Title</button>
-        <button @onclick="@SetBackground" class="btn btn-success m-2">Set Color(Random)</button>
-        <button @onclick="@Close" class="btn btn-warning m-2">Close</button>
-        <button @onclick="@Move" class="btn btn-primary m-2">Move (Center, Center)</button>
+@using System
+<Window Title="@_Title">
+    <div class="p-2">
+        <button @onclick="@MinimizeAsync" class="btn btn-primary m-1">Minimize</button>
+        <button @onclick="@MaximizeAsync" class="btn btn-danger m-1">Maximize (Toggle)</button>
+        <button @onclick="@FullscreenAsync" class="btn btn-info m-1">Fullscreen</button>
+        <button @onclick="@RestoreAsync" class="btn btn-dark m-1">Restore</button>
+        <button @onclick="@ResizeAsync" class="btn btn-light m-1">Resize (50%, 50%)</button>
+        <button @onclick="@SetTitleAsync" class="btn btn-secondary m-1">Set Title</button>
+        <button @onclick="@SetBackgroundAsync" class="btn btn-success m-1">Set Color (Random)</button>
+        <button @onclick="@MoveAsync" class="btn btn-primary m-1">Move (Center, Center)</button>
+        <button @onclick="@ToggleResizableAsync" class="btn btn-outline-primary m-1">Toggle resizable</button>
+        <button @onclick="@CloseAsync" class="btn btn-warning m-1">Close</button>
     </div>
+
+    <dl class="row px-3 mb-0">
+        <dt class="col-5">Size</dt>
+        <dd class="col-7">@Window.State.Width x @Window.State.Height</dd>
+        <dt class="col-5">Position</dt>
+        <dd class="col-7">@Window.State.X, @Window.State.Y</dd>
+        <dt class="col-5">Maximized</dt>
+        <dd class="col-7">@Window.State.IsMaximized</dd>
+    </dl>
 </Window>
 @code {
     [CascadingParameter] public WindowInstance WindowInstance { get; set; }
 
-    private int _Coutner = 0;
-    private bool _IsFullScreen;
-    private bool _IsMax;
+    private IWindowHandle Window => WindowInstance.Window;
 
-    string GetRandomBackground()
+    private readonly Random _Random = new();
+    private int _Counter;
+    private string _Title = "Options window";
+
+    protected override void OnInitialized()
     {
-        Random random = new Random();
-        return $"rgb({random.Next(0, 256)},{random.Next(0, 256)},{random.Next(0, 256)})";
+        // Every state change refreshes the readings above.
+        Window.Moved += Redraw;
+        Window.Resized += Redraw;
+        Window.Maximized += Redraw;
+        Window.Restored += Redraw;
     }
 
-    private void Minimize()
+    private void Redraw(object sender, EventArgs e) => StateHasChanged();
+
+    private string GetRandomBackground() =>
+        $"rgb({_Random.Next(0, 256)},{_Random.Next(0, 256)},{_Random.Next(0, 256)})";
+
+    private Task MinimizeAsync() => Window.MinimizeAsync();
+
+    private Task MaximizeAsync() =>
+        Window.State.IsMaximized ? Window.RestoreAsync() : Window.MaximizeAsync();
+
+    private Task FullscreenAsync() => Window.FullscreenAsync();
+
+    private Task RestoreAsync() => Window.RestoreAsync();
+
+    private Task ResizeAsync() => Window.ResizeAsync("50%", "50%");
+
+    private Task SetTitleAsync()
     {
-        WindowInstance.Minimize();
+        _Title = $"New Title {++_Counter}";
+        return Task.CompletedTask;
     }
 
-    private void Maximize()
+    private Task SetBackgroundAsync() => Window.SetBackgroundAsync(GetRandomBackground());
+
+    private Task MoveAsync() => Window.MoveAsync("center", "center");
+
+    private async Task ToggleResizableAsync()
     {
-        _IsMax = !_IsMax;
-        WindowInstance.Maximize(_IsMax);
+        // WinBox's control classes can be toggled over a window's lifetime.
+        await Window.ToggleClassAsync("no-resize");
     }
 
-    private void Fullscreen()
-    {
-        _IsFullScreen = !_IsFullScreen;
-        WindowInstance.Fullscreen(_IsFullScreen);
-    }
-
-    private void Restore()
-    {
-        WindowInstance.Restore();
-    }
-
-    private void Resize()
-    {
-        WindowInstance.Resize("50%", "50%");
-    }
-
-    private void SetTitle()
-    {
-        WindowInstance.SetTitle($"New Title {++_Coutner}");
-    }
-
-    private void SetBackground()
-    {
-        WindowInstance.SetBackground(GetRandomBackground());
-    }
-
-    private void Close()
-    {
-        WindowInstance.CloseAsync();
-    }
-
-    private void Move()
-    {
-        WindowInstance.Move("center", "center");
-    }
+    private Task CloseAsync() => WindowInstance.CloseAsync();
 }
