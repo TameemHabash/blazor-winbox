@@ -1,49 +1,61 @@
-<Project Sdk="Microsoft.NET.Sdk.Razor">
+﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
 
   <PropertyGroup>
-    <TargetFramework>net6.0</TargetFramework>
+    <TargetFramework>net9.0</TargetFramework>
     <Nullable>disable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <GenerateDocumentationFile>True</GenerateDocumentationFile>
-    <Version>0.2.13</Version>
-    <Authors>Tameem Habash</Authors>
-    <Company>HIT</Company>
-    <Description>Blazor Multiple Windows Library that wraps winbox.js in Blazor components
-</Description>
-    <Title>Blazor Multiple Windows</Title>
-    <Copyright>Copyright 2022 </Copyright>
-    <PackageIcon>favicon.png</PackageIcon>
-    <PackageReadmeFile></PackageReadmeFile>
-    <RepositoryUrl>https://github.com/TameemHabash/blazor-winbox</RepositoryUrl>
-    <RepositoryType>git</RepositoryType>
-    <PackageTags>blazor multi window multiple windows winbox wasm client side</PackageTags>
-    <PackageLicenseFile>LICENSE</PackageLicenseFile>
-    <PackageReleaseNotes>Change namespace from  Blazor.Winbox to BlazorWinbox to prevent namespaces overlap in .razor files</PackageReleaseNotes>
     <RootNamespace>BlazorWinbox</RootNamespace>
   </PropertyGroup>
 
-  <ItemGroup>
-    <Content Remove="wwwroot\HITIcon.png" />
-  </ItemGroup>
+  <!-- Package metadata -->
+  <PropertyGroup>
+    <Version>1.0.0</Version>
+    <Title>Blazor Multiple Windows</Title>
+    <Authors>Tameem Habash</Authors>
+    <Company>HIT</Company>
+    <Description>Blazor multiple windows library that wraps WinBox.js 0.2.82 in Blazor components. Async window API, full WinBox instance/property/event coverage, and support for Blazor WebAssembly as well as Blazor Server and the interactive render modes.</Description>
+    <Copyright>Copyright 2022-2026</Copyright>
+    <PackageTags>blazor;multi window;multiple windows;winbox;wasm;server;window manager;client side</PackageTags>
+    <PackageIcon>favicon.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageProjectUrl>https://github.com/TameemHabash/blazor-winbox</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/TameemHabash/blazor-winbox</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReleaseNotes>
+v1.0.0
+- Upgraded the vendored WinBox.js from 0.2.4 to 0.2.82, including the standalone js/css builds, the modern and white themes and the toolbar icons.
+- Upgraded the target framework to net9.0.
+- Added an asynchronous API: IWindowManager.OpenAsync returns an IWindowHandle only once the WinBox instance exists in the browser.
+- Added full coverage of the WinBox instance methods, readable state properties and lifecycle events.
+- Replaced the synchronous in-process interop with an ES module, so Blazor Server and the interactive render modes are supported.
+- The host page no longer needs script references; the library loads its assets itself.
+- Fixed the minwidth, minheight, maxwidth, maxheight and autosize options, which never reached WinBox because of their serialized names.
+- The 0.2.x synchronous API still compiles and works; it is marked obsolete and forwards to the asynchronous API.
+    </PackageReleaseNotes>
+  </PropertyGroup>
+
+  <!-- IntelliSense documentation for package consumers -->
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+  </PropertyGroup>
 
   <ItemGroup>
-    <None Include="..\Docs\favicon.png">
-      <Pack>True</Pack>
-      <PackagePath>\</PackagePath>
-    </None>
-    <None Include="..\LICENSE">
-      <Pack>True</Pack>
-      <PackagePath>\</PackagePath>
-    </None>
+    <None Include="..\Docs\favicon.png" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="..\LICENSE" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="..\README.md" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="..\Docs\WINBOX-LICENSE.txt" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>
-
 
   <ItemGroup>
     <SupportedPlatform Include="browser" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="6.0.9" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="9.0.0" />
   </ItemGroup>
 
 </Project>

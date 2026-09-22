@@ -1,475 +1,210 @@
-﻿using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using System.ComponentModel;
 
 namespace BlazorWinbox;
 
-public partial class WindowInstance
+/// <summary>
+/// Hosts the content of one window. <see cref="WindowProvider"/> renders these; application code
+/// receives one through a cascading parameter and uses it to control the window it lives in.
+/// </summary>
+/// <remarks>
+/// The component owns the element that is mounted into the WinBox body, and creates the WinBox
+/// instance once that element has rendered. That is what makes
+/// <see cref="IWindowManager.OpenAsync{TComponent}(string, WindowParameters, WindowOptions, CancellationToken)"/>
+/// able to hand back a window that is ready to use.
+/// </remarks>
+/// <example>
+/// <code>
+/// @* inside a component rendered in a window *@
+/// [CascadingParameter] public WindowInstance WindowInstance { get; set; }
+///
+/// private Task SaveAsync() =&gt; WindowInstance.Window.CloseAsync(WindowResult.Ok(_document));
+/// </code>
+/// </example>
+public partial class WindowInstance : ComponentBase
 {
-    [Inject] public IWindowManager WindowManager { get; set; }
-    [Parameter] public Guid Id { get; set; }
-    [Parameter] public WindowOptions Options { get; set; }
-    //[Parameter] public string Title { get; set; }
-    [Parameter] public RenderFragment Content { get; set; }
-    [CascadingParameter] public GlobalWindowOptions GlobalWindowOptions { get; set; }
+    private ElementReference _hostElement;
 
-    WindowOptions _Options;
-    protected override void OnInitialized()
+    /// <summary>The handle of the window this instance renders into.</summary>
+    [Parameter]
+    [EditorRequired]
+    public WindowHandle Handle { get; set; }
+
+    /// <summary>The content rendered inside the window body.</summary>
+    [Parameter]
+    public RenderFragment Content { get; set; }
+
+    /// <summary>
+    /// The application wide defaults cascaded by <see cref="WindowProvider"/>. They are already
+    /// merged into <see cref="Options"/> by the time the window is created.
+    /// </summary>
+    [CascadingParameter]
+    public GlobalWindowOptions GlobalWindowOptions { get; set; }
+
+    /// <summary>
+    /// The window this instance is rendered in. Use it to control the window from the hosted
+    /// component: resize it, rename it, or close it with a result.
+    /// </summary>
+    public IWindowHandle Window => Handle;
+
+    /// <summary>The identifier of the window.</summary>
+    public Guid Id => Handle?.Id ?? Guid.Empty;
+
+    /// <summary>The effective options the window was created with.</summary>
+    public WindowOptions Options => Handle?.Options;
+
+    /// <summary>
+    /// Creates the WinBox window as soon as the element that gets mounted into it exists.
+    /// </summary>
+    /// <param name="firstRender">Whether this is the component's first render.</param>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        ConfigureInstance();
-    }
-
-    private void ConfigureInstance()
-    {
-        Options ??= new WindowOptions();
-
-        SetClass();
-        SetIndex();
-        SetRoot();
-        SetBackground();
-        SetBorder();
-        SetModal();
-        SetWidth();
-        SetHeight();
-        SetMinWidth();
-        SetMinHeight();
-        SetMaxWidth();
-        SetMaxHeight();
-        SetAutoSize();
-        SetX();
-        SetY();
-        SetTop();
-        SetBottom();
-        SetRight();
-        SetLeft();
-        Options.Id = Id.ToString("N");
-        Options.XCloseHandlerName = nameof(OnXClose);
-        Options.BlazorWindowInstanceReference = DotNetObjectReference.Create(this);
-        Options.OnCloseHandlerName = nameof(CloseAsync);
-
-        _Options = Options;
-    }
-
-
-    #region Configure instance methods
-
-    private void SetClass()
-    {
-        Options.Class = (GlobalWindowOptions.Class ?? "") + (Options.Class ?? "");
-    }
-
-    private void SetIndex()
-    {
-        if (Options.Index.HasValue)
+        if (!firstRender || Handle is null)
         {
             return;
         }
-        else if (GlobalWindowOptions.Index.HasValue)
+
+        try
         {
-            Options.Index = GlobalWindowOptions.Index.Value;
+            await Handle.CreateAsync(_hostElement, CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            // The failure is already carried by the handle's creation task, which is what
+            // IWindowManager.OpenAsync awaits. Rethrowing here would only report it twice.
         }
     }
 
-    private void SetRoot()
-    {
-        if (Options.Root.HasValue)
-        {
-            return;
-        }
-        else if (GlobalWindowOptions.Root.HasValue)
-        {
-            Options.Root = GlobalWindowOptions.Root.Value;
-        }
-    }
+    #region window control
 
-    private void SetBackground()
-    {
-        if (!string.IsNullOrEmpty(Options.Background))
-        {
-            return;
-        }
-        else if (!string.IsNullOrEmpty(GlobalWindowOptions.Background))
-        {
-            Options.Background = GlobalWindowOptions.Background;
-        }
-    }
+    /// <summary>
+    /// Closes the window, running the configured close guards first.
+    /// </summary>
+    /// <param name="result">The result to complete the window with.</param>
+    public Task CloseAsync(WindowResult result) =>
+        Handle is null ? Task.CompletedTask : Handle.CloseAsync(result, force: false);
 
-    private void SetBorder()
-    {
-        if (!string.IsNullOrEmpty(Options.Border))
-        {
-            return;
-        }
-        else if (!string.IsNullOrEmpty(GlobalWindowOptions.Border))
-        {
-            Options.Border = GlobalWindowOptions.Border;
-        }
-    }
+    /// <summary>
+    /// Closes the window with a cancelled result, running the configured close guards first.
+    /// </summary>
+    [JSInvokable]
+    public Task CloseAsync() => CloseAsync(WindowResult.Cancel());
 
-    private void SetModal()
-    {
-        if (Options.Modal.HasValue)
-        {
-            return;
-        }
-        else if (GlobalWindowOptions.Modal.HasValue)
-        {
-            Options.Modal = GlobalWindowOptions.Modal.Value;
-        }
-        else
-        {
-            Options.Modal = false;
-        }
-    }
+    /// <summary>Closes the window without running any close guard.</summary>
+    public void ForceClose() => ForceClose(WindowResult.Cancel());
 
-    private void SetWidth()
-    {
-        if (!string.IsNullOrEmpty(Options.Width))
-        {
-            return;
-        }
-        else if (!string.IsNullOrEmpty(GlobalWindowOptions.Width))
-        {
-            Options.Width = GlobalWindowOptions.Width;
-        }
-    }
+    /// <summary>Closes the window without running any close guard.</summary>
+    /// <param name="result">The result to complete the window with.</param>
+    public void ForceClose(WindowResult result) => Forget(window => window.CloseAsync(result, force: true));
 
-    private void SetHeight()
-    {
-        if (!string.IsNullOrEmpty(Options.Height))
-        {
-            return;
-        }
-        else if (!string.IsNullOrEmpty(GlobalWindowOptions.Height))
-        {
-            Options.Height = GlobalWindowOptions.Height;
-        }
-    }
+    /// <summary>Closes the window without running any close guard.</summary>
+    /// <param name="result">The result to complete the window with.</param>
+    public Task ForceCloseAsync(WindowResult result) =>
+        Handle is null ? Task.CompletedTask : Handle.CloseAsync(result, force: true);
 
-    private void SetMinWidth()
-    {
-        if (!string.IsNullOrEmpty(Options.MinWidth))
-        {
-            return;
-        }
-        else if (!string.IsNullOrEmpty(GlobalWindowOptions.MinWidth))
-        {
-            Options.MinWidth = GlobalWindowOptions.MinWidth;
-        }
-    }
+    /// <summary>Displays the window body fullscreen.</summary>
+    /// <param name="state"><see langword="false"/> to restore the window instead.</param>
+    public void Fullscreen(bool? state = null) =>
+        Forget(window => state is false ? window.RestoreAsync() : window.FullscreenAsync());
 
-    private void SetMinHeight()
-    {
-        if (!string.IsNullOrEmpty(Options.MinHeight))
-        {
-            return;
-        }
-        else if (!string.IsNullOrEmpty(GlobalWindowOptions.MinHeight))
-        {
-            Options.MinHeight = GlobalWindowOptions.MinHeight;
-        }
-    }
+    /// <summary>Hides the window without destroying it.</summary>
+    /// <param name="state"><see langword="false"/> to show the window instead.</param>
+    public void Hide(bool? state = null) =>
+        Forget(window => state is false ? window.ShowAsync() : window.HideAsync());
 
-    private void SetMaxWidth()
-    {
-        if (!string.IsNullOrEmpty(Options.MaxWidth))
-        {
-            return;
-        }
-        else if (!string.IsNullOrEmpty(GlobalWindowOptions.MaxWidth))
-        {
-            Options.MaxWidth = GlobalWindowOptions.MaxWidth;
-        }
-    }
+    /// <summary>Shows a hidden window again.</summary>
+    /// <param name="state"><see langword="false"/> to hide the window instead.</param>
+    public void Show(bool? state = null) =>
+        Forget(window => state is false ? window.HideAsync() : window.ShowAsync());
 
-    private void SetMaxHeight()
-    {
-        if (!string.IsNullOrEmpty(Options.MaxHeight))
-        {
-            return;
-        }
-        else if (!string.IsNullOrEmpty(GlobalWindowOptions.MaxHeight))
-        {
-            Options.MaxHeight = GlobalWindowOptions.MaxHeight;
-        }
-    }
+    /// <summary>Maximizes the window to fill its viewport.</summary>
+    /// <param name="state"><see langword="false"/> to restore the window instead.</param>
+    public void Maximize(bool? state = null) =>
+        Forget(window => state is false ? window.RestoreAsync() : window.MaximizeAsync());
 
-    private void SetAutoSize()
-    {
-        if (Options.AutoSize.HasValue)
-        {
-            return;
-        }
-        else if (GlobalWindowOptions.AutoSize.HasValue)
-        {
-            Options.AutoSize = GlobalWindowOptions.AutoSize.Value;
-        }
-    }
+    /// <summary>Minimizes the window.</summary>
+    /// <param name="state"><see langword="false"/> to restore the window instead.</param>
+    public void Minimize(bool? state = null) =>
+        Forget(window => state is false ? window.RestoreAsync() : window.MinimizeAsync());
 
-    private void SetX()
-    {
-        if (!string.IsNullOrEmpty(Options.X))
-        {
-            return;
-        }
-        else if (!string.IsNullOrEmpty(GlobalWindowOptions.X))
-        {
-            Options.X = GlobalWindowOptions.X;
-        }
-        else
-        {
-            Options.X = "center";
-        }
-    }
+    /// <summary>Returns the window to its windowed state.</summary>
+    public void Restore() => Forget(window => window.RestoreAsync());
 
-    private void SetY()
-    {
-        if (!string.IsNullOrEmpty(Options.Y))
-        {
-            return;
-        }
-        else if (!string.IsNullOrEmpty(GlobalWindowOptions.Y))
-        {
-            Options.Y = GlobalWindowOptions.Y;
-        }
-        else
-        {
-            Options.Y = "center";
-        }
-    }
+    /// <summary>Brings the window to the front and gives it the focus.</summary>
+    /// <param name="state"><see langword="false"/> to blur the window instead.</param>
+    public void Focus(bool? state = null) =>
+        Forget(window => state is false ? window.BlurAsync() : window.FocusAsync());
 
-    private void SetTop()
-    {
-        if (!string.IsNullOrEmpty(Options.Top))
-        {
-            return;
-        }
-        else if (!string.IsNullOrEmpty(GlobalWindowOptions.Top))
-        {
-            Options.Top = GlobalWindowOptions.Top;
-        }
-    }
+    /// <summary>Removes the focus from the window.</summary>
+    /// <param name="state"><see langword="false"/> to focus the window instead.</param>
+    public void Blur(bool? state = null) =>
+        Forget(window => state is false ? window.FocusAsync() : window.BlurAsync());
 
-    private void SetBottom()
-    {
-        if (!string.IsNullOrEmpty(Options.Bottom))
-        {
-            return;
-        }
-        else if (!string.IsNullOrEmpty(GlobalWindowOptions.Bottom))
-        {
-            Options.Bottom = GlobalWindowOptions.Bottom;
-        }
-    }
+    /// <summary>Moves the window.</summary>
+    /// <param name="x">Supports <c>"right"</c>, <c>"center"</c> and the units <c>px</c> and <c>%</c>.</param>
+    /// <param name="y">Supports <c>"bottom"</c>, <c>"center"</c> and the units <c>px</c> and <c>%</c>.</param>
+    public void Move(string x, string y) => Forget(window => window.MoveAsync(x, y));
 
-    private void SetLeft()
-    {
-        if (!string.IsNullOrEmpty(Options.Left))
-        {
-            return;
-        }
-        else if (!string.IsNullOrEmpty(GlobalWindowOptions.Left))
-        {
-            Options.Left = GlobalWindowOptions.Left;
-        }
-    }
+    /// <summary>Resizes the window.</summary>
+    /// <param name="width">Supports the units <c>px</c> and <c>%</c>.</param>
+    /// <param name="height">Supports the units <c>px</c> and <c>%</c>.</param>
+    public void Resize(string width, string height) => Forget(window => window.ResizeAsync(width, height));
 
-    private void SetRight()
-    {
-        if (!string.IsNullOrEmpty(Options.Right))
-        {
-            return;
-        }
-        else if (!string.IsNullOrEmpty(GlobalWindowOptions.Right))
-        {
-            Options.Right = GlobalWindowOptions.Right;
-        }
-    }
+    /// <summary>Sets the text shown in the title bar.</summary>
+    /// <param name="title">The new title.</param>
+    public void SetTitle(string title) => Forget(window => window.SetTitleAsync(title));
+
+    /// <summary>Sets the background of the window frame.</summary>
+    /// <param name="backgroundColor">Anything the CSS <c>background</c> shorthand accepts.</param>
+    public void SetBackground(string backgroundColor) => Forget(window => window.SetBackgroundAsync(backgroundColor));
+
+    /// <summary>Adds a class name to the window element.</summary>
+    /// <param name="cssClass">The class name to add.</param>
+    public void AddClass(string cssClass) => Forget(window => window.AddClassAsync(cssClass));
+
+    /// <summary>Removes a class name from the window element.</summary>
+    /// <param name="cssClass">The class name to remove.</param>
+    public void RemoveClass(string cssClass) => Forget(window => window.RemoveClassAsync(cssClass));
+
+    /// <summary>Toggles a class name on the window element.</summary>
+    /// <param name="cssClass">The class name to toggle.</param>
+    public void ToggleClass(string cssClass) => Forget(window => window.ToggleClassAsync(cssClass));
+
+    /// <summary>Mounts a DOM element into the window body, replacing its content.</summary>
+    /// <param name="windowContent">The element to mount.</param>
+    public void Mount(ElementReference windowContent) => Forget(window => window.MountAsync(windowContent));
 
     #endregion
 
-    [Obsolete("Do not use this in your code, it is allowed to be used internally by Window")]
+    /// <summary>
+    /// Closes the window in response to the WinBox toolbar's close button.
+    /// </summary>
+    [Obsolete("No longer invoked from JavaScript. The close button is handled by IWindowHandle.")]
     [EditorBrowsable(EditorBrowsableState.Never)]
     [JSInvokable]
-    public void OnXClose()
-    {
-        WindowManager.CloseBlzr(Id, WindowResult.Cancel());
-    }
+    public void OnXClose() => ForceClose(WindowResult.Cancel());
 
-    public async Task CloseAsync(WindowResult result)
+    /// <summary>
+    /// Runs a window operation without awaiting it, for the synchronous helpers above.
+    /// </summary>
+    private void Forget(Func<IWindowHandle, Task> operation)
     {
-        var xCompleteClose = _Options.OnClose?.Invoke();
-        bool? xCompleteCloseAsync = null;
-        if (_Options.OnCloseAsync != null)
+        if (Handle is not null)
         {
-            xCompleteCloseAsync = await _Options.OnCloseAsync?.Invoke();
-        }
-        if (xCompleteClose is not false && xCompleteCloseAsync is not false)
-        {
-            ForceClose(result);
+            _ = RunDetachedAsync(Handle, operation);
         }
     }
 
-    [JSInvokable]
-    public async Task CloseAsync()
+    private static async Task RunDetachedAsync(IWindowHandle window, Func<IWindowHandle, Task> operation)
     {
-        await CloseAsync(WindowResult.Cancel());
-    }
-
-    public void ForceClose()
-    {
-        ForceClose(WindowResult.Cancel());
-    }
-
-    public void ForceClose(WindowResult result)
-    {
-        WindowManager.Close(Id, result);
-    }
-
-    /// <summary>
-    /// Set the fullscreen state of a window
-    /// </summary>
-    /// <param name="state"></param>
-    public void Fullscreen(bool? state = null)
-    {
-        _Options.OnFullScreen?.Invoke(state);
-        WindowManager.Fullscreen(Id, state);
-    }
-
-    /// <summary>
-    /// Hide a specific window
-    /// </summary>
-    /// <param name="state"></param>
-    public void Hide(bool? state = null)
-    {
-        _Options.OnHide?.Invoke(state);
-        WindowManager.Hide(Id, state);
-    }
-
-    /// <summary>
-    /// Set the maximized state of a window
-    /// </summary>
-    /// <param name="state"></param>
-    public void Maximize(bool? state = null)
-    {
-        _Options.OnMaximize?.Invoke(state);
-        WindowManager.Maximize(Id, state);
-    }
-
-    /// <summary>
-    /// Set the minimized state of a window
-    /// </summary>
-    /// <param name="state"></param>
-    public void Minimize(bool? state = null)
-    {
-        _Options.OnMinimize?.Invoke(state);
-        WindowManager.Minimize(Id, state);
-    }
-
-    /// <summary>
-    /// Supports keywords "right" for x-axis, "bottom" for y-axis, "center" for both, units px and % also for both.
-    /// </summary>
-    /// <param name="x"></param>
-    /// <param name="y"></param>
-    public void Move(string x, string y)
-    {
-        _Options.OnMove?.Invoke(x, y);
-        WindowManager.Move(Id, x, y);
-    }
-
-    /// <summary>
-    /// You can remove all control classes from above along the window's lifetime
-    /// </summary>
-    /// <param name="cssClass"></param>
-    public void RemoveClass(string cssClass)
-    {
-        WindowManager.RemoveClass(Id, cssClass);
-    }
-
-    /// <summary>
-    /// You can add all control classes from above along the window's lifetime
-    /// </summary>
-    /// <param name="cssClass"></param>
-    public void AddClass(string cssClass)
-    {
-        WindowManager.AddClass(Id, cssClass);
-    }
-
-    /// <summary>
-    /// Supports units px and % also for both.
-    /// </summary>
-    /// <param name="width"></param>
-    /// <param name="height"></param>
-    public void Resize(string width, string height)
-    {
-        _Options.OnResize?.Invoke(width, height);
-        WindowManager.Resize(Id, width, height);
-    }
-
-    /// <summary>
-    /// Restore the state of a window
-    /// </summary>
-    public void Restore()
-    {
-        _Options.OnRestore?.Invoke();
-        WindowManager.Restore(Id);
-    }
-
-    public void SetBackground(string backgroundColor)
-    {
-        WindowManager.SetBackground(Id, backgroundColor);
-    }
-
-    public void SetTitle(string title)
-    {
-        WindowManager.SetTitle(Id, title);
-    }
-
-    /// <summary>
-    /// Show a specific hidden window
-    /// </summary>
-    /// <param name="state"></param>
-    public void Show(bool? state = null)
-    {
-        _Options.OnShow?.Invoke(state);
-        WindowManager.Show(Id, state);
-    }
-
-    /// <summary>
-    /// You can toggle all control classes from above along the window's lifetime
-    /// </summary>
-    /// <param name="cssClass"></param>
-    public void ToggleClass(string cssClass)
-    {
-        WindowManager.ToggleClass(Id, cssClass);
-    }
-
-    /// <summary>
-    /// Focus a window (bring up to front)
-    /// </summary>
-    /// <param name="state"></param>
-    public void Focus(bool? state = null)
-    {
-        _Options.OnFocus?.Invoke(state);
-        WindowManager.Focus(Id, state);
-    }
-
-    /// <summary>
-    /// Blur a focused window
-    /// </summary>
-    /// <param name="state"></param>
-    public void Blur(bool? state = null)
-    {
-        _Options.OnBlur?.Invoke(state);
-        WindowManager.Blur(Id, state);
-    }
-
-    /// <summary>
-    /// Mount an HTML element to the window body.
-    /// </summary>
-    /// <param name="windowContent">HTML element (widget, template, etc.)</param>
-    public void Mount(ElementReference windowContent)
-    {
-        WindowManager.Mount(Id, windowContent);
+        try
+        {
+            await operation(window).ConfigureAwait(false);
+        }
+        catch (Exception xException) when (WinBoxInterop.IsTeardown(xException))
+        {
+            // The browser is gone; nothing to report from a fire-and-forget call.
+        }
     }
 }

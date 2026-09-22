@@ -1,0 +1,53 @@
+@page "/async-api"
+
+<PageTitle>Async window API</PageTitle>
+
+<h1>Async window API</h1>
+
+<p>
+    Every button below opens a window and then calls into it straight away. Nothing waits, sleeps
+    or retries: <code>OpenAsync</code> only completes once the WinBox instance exists in the browser.
+</p>
+
+<div class="mb-3">
+    <button class="btn btn-primary m-1" @onclick="OpenAndDriveAsync">Open, then title / resize / focus</button>
+    <button class="btn btn-primary m-1" @onclick="OpenComponentAndDriveAsync">Open a component window</button>
+    <button class="btn btn-secondary m-1" @onclick="OpenUrlWindowAsync">Open a url window</button>
+    <button class="btn btn-secondary m-1" @onclick="OpenHtmlWindowAsync">Open an HTML window</button>
+    <button class="btn btn-secondary m-1" @onclick="OpenModalAsync">Open a modal</button>
+    <button class="btn btn-secondary m-1" @onclick="OpenGuardedAsync">Open with a close guard</button>
+    <button class="btn btn-secondary m-1" @onclick="OpenInContainerAsync">Open inside the container</button>
+</div>
+
+<div @ref="_container" class="border rounded mb-3 position-relative" style="height: 240px; overflow: hidden;">
+    <span class="text-muted small p-2 d-inline-block">Custom root container</span>
+</div>
+
+<div class="mb-3">
+    <button class="btn btn-outline-dark m-1" @onclick="ShowStackAsync">Read WinBox.stack()</button>
+    <button class="btn btn-outline-dark m-1" @onclick="RefreshStateAsync">Refresh last window state</button>
+    <button class="btn btn-outline-danger m-1" @onclick="CloseAllAsync">Close all</button>
+</div>
+
+@if (_lastWindow is not null)
+{
+    <table class="table table-sm w-auto">
+        <caption>State of the window opened last, kept current without extra interop calls</caption>
+        <tbody>
+            <tr><th scope="row">Id</th><td>@_lastWindow.WindowId</td></tr>
+            <tr><th scope="row">Title</th><td>@_lastWindow.State.Title</td></tr>
+            <tr><th scope="row">Position</th><td>@_lastWindow.State.X, @_lastWindow.State.Y</td></tr>
+            <tr><th scope="row">Size</th><td>@_lastWindow.State.Width x @_lastWindow.State.Height</td></tr>
+            <tr><th scope="row">Index</th><td>@_lastWindow.State.Index</td></tr>
+            <tr><th scope="row">Minimized</th><td>@_lastWindow.State.IsMinimized</td></tr>
+            <tr><th scope="row">Maximized</th><td>@_lastWindow.State.IsMaximized</td></tr>
+            <tr><th scope="row">Fullscreen</th><td>@_lastWindow.State.IsFullscreen</td></tr>
+            <tr><th scope="row">Hidden</th><td>@_lastWindow.State.IsHidden</td></tr>
+            <tr><th scope="row">Focused</th><td>@_lastWindow.State.IsFocused</td></tr>
+            <tr><th scope="row">Open</th><td>@_lastWindow.IsOpen</td></tr>
+        </tbody>
+    </table>
+}
+
+<h2 class="h5">Event log</h2>
+<pre class="border rounded p-2 bg-light" style="max-height: 16rem; overflow: auto;">@string.Join(Environment.NewLine, _log)</pre>

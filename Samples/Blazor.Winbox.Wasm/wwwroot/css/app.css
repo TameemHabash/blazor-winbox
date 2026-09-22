@@ -62,3 +62,12 @@ a, .btn-link {
     .blazor-error-boundary::after {
         content: "An error has occurred."
     }
+
+/*
+    WinBox marks modal windows with the class "modal", which collides with Bootstrap's
+    .modal { display: none }. WinBox itself never sets `display` on .winbox, so Bootstrap wins and
+    the window disappears. Any Bootstrap application using WindowOptions.Modal needs this override.
+*/
+.winbox.modal {
+    display: block;
+}

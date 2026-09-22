@@ -10,6 +10,10 @@
     <link href="css/bootstrap/bootstrap.min.css" rel="stylesheet" />
     <link href="css/app.css" rel="stylesheet" />
     <link href="Blazor.Winbox.Wasm.styles.css" rel="stylesheet" />
+
+    <!-- Optional: the WinBox themes are not part of the bundle, so they are linked when used. -->
+    <link href="_content/Blazor.Winbox/css/themes/modern.min.css" rel="stylesheet" />
+    <link href="_content/Blazor.Winbox/css/themes/white.min.css" rel="stylesheet" />
 </head>
 
 <body>
@@ -20,9 +24,12 @@
         <a href="" class="reload">Reload</a>
         <a class="dismiss">🗙</a>
     </div>
+
+    <!--
+        No Blazor.Winbox script references are needed: the library imports its own ES module and
+        loads winbox.bundle.min.js on demand.
+    -->
     <script src="_framework/blazor.webassembly.js"></script>
-    <script src="_content/Blazor.Winbox/winbox.bundle.min.js"></script>
-    <script src="_content/Blazor.Winbox/BlazorWinbox.min.js"></script>
 </body>
 
 </html>
